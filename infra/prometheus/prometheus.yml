@@ -1,0 +1,11 @@
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: annonces-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: [annonces-service:8082]
+  - job_name: utilisateurs-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: [utilisateurs-service:8084]

@@ -1,0 +1,111 @@
+name: lpe
+services:
+  postgres:
+    image: postgres:17.7-alpine
+    environment:
+      POSTGRES_DB: annonces
+      POSTGRES_USER: lpe
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Lancer node scripts/init-local.mjs}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["annonces-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lpe -d annonces"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  keycloak-db:
+    image: postgres:17.7-alpine
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Lancer node scripts/init-local.mjs}
+    volumes: ["keycloak-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Mot de passe requis}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Mot de passe requis}
+      KC_HOSTNAME: http://localhost:8080
+      KC_HEALTH_ENABLED: "true"
+      LPE_MEMBER_PASSWORD: ${LPE_MEMBER_PASSWORD:?Mot de passe requis}
+      LPE_MODERATOR_PASSWORD: ${LPE_MODERATOR_PASSWORD:?Mot de passe requis}
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["./infra/keycloak/lpe-realm.json:/opt/keycloak/data/import/lpe-realm.json:ro"]
+    depends_on:
+      keycloak-db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9000; printf \"GET /health/ready HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \"200\" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+  annonces-service:
+    build: { context: ., dockerfile: api/annonces-service/Dockerfile }
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      DATABASE_URL: jdbc:postgresql://postgres:5432/annonces
+      DATABASE_USER: lpe
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Mot de passe requis}
+      LPE_ISSUER_URI: http://localhost:8080/realms/lpe
+      LPE_JWK_SET_URI: http://keycloak:8080/realms/lpe/protocol/openid-connect/certs
+    ports: ["127.0.0.1:8081:8081"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    restart: unless-stopped
+  utilisateurs-db:
+    image: postgres:17.7-alpine
+    environment:
+      POSTGRES_DB: utilisateurs
+      POSTGRES_USER: lpe_users
+      POSTGRES_PASSWORD: ${USERS_POSTGRES_PASSWORD:?Lancer node scripts/init-local.mjs}
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: ["utilisateurs-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lpe_users -d utilisateurs"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  utilisateurs-service:
+    build: { context: ., dockerfile: api/utilisateurs-service/Dockerfile }
+    environment:
+      SERVER_ADDRESS: 0.0.0.0
+      DATABASE_URL: jdbc:postgresql://utilisateurs-db:5432/utilisateurs
+      DATABASE_USER: lpe_users
+      DATABASE_PASSWORD: ${USERS_POSTGRES_PASSWORD:?Lancer node scripts/init-local.mjs}
+      LPE_ISSUER_URI: http://localhost:8080/realms/lpe
+      LPE_JWK_SET_URI: http://keycloak:8080/realms/lpe/protocol/openid-connect/certs
+    ports: ["127.0.0.1:8083:8083"]
+    depends_on:
+      utilisateurs-db: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    restart: unless-stopped
+  frontend:
+    build: { context: ./frontend }
+    ports: ["127.0.0.1:3000:80"]
+    depends_on: [annonces-service, utilisateurs-service]
+    restart: unless-stopped
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [observability]
+    volumes: ["./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+    depends_on: [annonces-service]
+volumes:
+  annonces-data:
+  keycloak-data:
+  utilisateurs-data:

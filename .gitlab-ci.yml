@@ -1,0 +1,83 @@
+stages: [test, quality, release]
+variables:
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+  FRONTEND_KEYCLOAK_URL: "http://localhost:8080"
+
+api-tests:
+  stage: test
+  image: maven:3.9.9-eclipse-temurin-17
+  services:
+    - name: postgres:17.7-alpine
+      alias: postgres
+    - name: postgres:17.7-alpine
+      alias: utilisateurs-postgres
+  variables:
+    POSTGRES_DB: lpe_test
+    POSTGRES_USER: lpe_test
+    POSTGRES_PASSWORD: ci-ephemeral-database-only
+    TEST_DATABASE_URL: jdbc:postgresql://postgres:5432/lpe_test
+    TEST_DATABASE_USER: lpe_test
+    TEST_DATABASE_PASSWORD: ci-ephemeral-database-only
+    TEST_USERS_DATABASE_URL: jdbc:postgresql://utilisateurs-postgres:5432/lpe_test
+    TEST_USERS_DATABASE_USER: lpe_test
+    TEST_USERS_DATABASE_PASSWORD: ci-ephemeral-database-only
+  script:
+    - mvn -B -ntp verify
+  artifacts:
+    when: always
+    paths: [api/annonces-service/target/, api/utilisateurs-service/target/]
+    reports:
+      junit:
+        - api/annonces-service/target/surefire-reports/TEST-*.xml
+        - api/annonces-service/target/failsafe-reports/TEST-*.xml
+        - api/utilisateurs-service/target/surefire-reports/TEST-*.xml
+        - api/utilisateurs-service/target/failsafe-reports/TEST-*.xml
+
+frontend-tests:
+  stage: test
+  image: node:22-alpine
+  script:
+    - cd frontend
+    - npm ci --no-fund
+    - npm test
+    - npm run build
+
+sonarqube:
+  stage: quality
+  image: maven:3.9.9-eclipse-temurin-17
+  needs: [api-tests, frontend-tests]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - test -n "$SONAR_HOST_URL" && test -n "$SONAR_TOKEN" && test -n "$SONAR_PROJECT_KEY"
+    - mvn -B -ntp org.sonarsource.scanner.maven:sonar-maven-plugin:5.0.0.4389:sonar -Dsonar.projectKey="$SONAR_PROJECT_KEY" -Dsonar.host.url="$SONAR_HOST_URL" -Dsonar.qualitygate.wait=true
+
+build-scan-publish:
+  stage: release
+  image: docker:27.5.1-cli
+  services:
+    - name: docker:27.5.1-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: /certs/client
+  needs: [sonarqube]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - docker info
+    - docker build -f api/annonces-service/Dockerfile -t "$CI_REGISTRY_IMAGE/annonces-service:$CI_COMMIT_SHA" .
+    - docker build -f api/utilisateurs-service/Dockerfile -t "$CI_REGISTRY_IMAGE/utilisateurs-service:$CI_COMMIT_SHA" .
+    - docker build --build-arg VITE_KEYCLOAK_URL="$FRONTEND_KEYCLOAK_URL" -t "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA" frontend
+    - docker save "$CI_REGISTRY_IMAGE/annonces-service:$CI_COMMIT_SHA" -o api-image.tar
+    - docker save "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA" -o frontend-image.tar
+    - docker save "$CI_REGISTRY_IMAGE/utilisateurs-service:$CI_COMMIT_SHA" -o utilisateurs-image.tar
+    - docker run --rm -v "$CI_PROJECT_DIR:/scan:ro" aquasec/trivy:0.76.2 image --input /scan/api-image.tar --severity HIGH,CRITICAL --exit-code 1
+    - docker run --rm -v "$CI_PROJECT_DIR:/scan:ro" aquasec/trivy:0.76.2 image --input /scan/frontend-image.tar --severity HIGH,CRITICAL --exit-code 1
+    - docker run --rm -v "$CI_PROJECT_DIR:/scan:ro" aquasec/trivy:0.76.2 image --input /scan/utilisateurs-image.tar --severity HIGH,CRITICAL --exit-code 1
+    - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+    - docker push "$CI_REGISTRY_IMAGE/annonces-service:$CI_COMMIT_SHA"
+    - docker push "$CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHA"
+    - docker push "$CI_REGISTRY_IMAGE/utilisateurs-service:$CI_COMMIT_SHA"

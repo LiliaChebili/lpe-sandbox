@@ -1,0 +1,153 @@
+# Exemple à adapter avant application : images, domaine, émetteur, secrets et TLS.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: annonces-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: annonces-service}
+  template:
+    metadata:
+      labels: {app: annonces-service}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8082"
+        prometheus.io/path: /actuator/prometheus
+    spec:
+      containers:
+        - name: api
+          image: registry.example.invalid/lpe/annonces-service:COMMIT_SHA
+          ports: [{containerPort: 8081}, {containerPort: 8082}]
+          env:
+            - {name: SERVER_ADDRESS, value: "0.0.0.0"}
+            - {name: LPE_ISSUER_URI, value: "https://identity.example.invalid/realms/lpe"}
+            - {name: LPE_JWK_SET_URI, value: "https://identity.example.invalid/realms/lpe/protocol/openid-connect/certs"}
+          envFrom: [{secretRef: {name: lpe-database}}]
+          resources:
+            requests: {cpu: 250m, memory: 384Mi}
+            limits: {cpu: "1", memory: 768Mi}
+          startupProbe:
+            httpGet: {path: /actuator/health/liveness, port: 8082}
+            periodSeconds: 5
+            failureThreshold: 40
+          readinessProbe:
+            httpGet: {path: /actuator/health/readiness, port: 8082}
+          livenessProbe:
+            httpGet: {path: /actuator/health/liveness, port: 8082}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: annonces-service}
+spec:
+  selector: {app: annonces-service}
+  ports: [{name: http, port: 8081, targetPort: 8081}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: frontend}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: frontend}
+  template:
+    metadata:
+      labels: {app: frontend}
+    spec:
+      containers:
+        - name: frontend
+          image: registry.example.invalid/lpe/frontend:COMMIT_SHA
+          ports: [{containerPort: 80}]
+          env: [{name: KEYCLOAK_ORIGIN, value: "https://identity.example.invalid"}]
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+          readinessProbe:
+            httpGet: {path: /, port: 80}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: frontend}
+spec:
+  selector: {app: frontend}
+  ports: [{name: http, port: 80, targetPort: 80}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: lpe
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [lpe.example.invalid]
+      secretName: lpe-tls
+  rules:
+    - host: lpe.example.invalid
+      http:
+        paths:
+          - path: /api/utilisateurs
+            pathType: Prefix
+            backend:
+              service: {name: utilisateurs-service, port: {number: 8083}}
+          - path: /api/annonces
+            pathType: Prefix
+            backend:
+              service: {name: annonces-service, port: {number: 8081}}
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: frontend, port: {number: 80}}
+
+---
+# Exemple à adapter avant application : images, domaine, émetteur, secrets et TLS.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: utilisateurs-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: utilisateurs-service}
+  template:
+    metadata:
+      labels: {app: utilisateurs-service}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8084"
+        prometheus.io/path: /actuator/prometheus
+    spec:
+      containers:
+        - name: api
+          image: registry.example.invalid/lpe/utilisateurs-service:COMMIT_SHA
+          ports: [{containerPort: 8083}, {containerPort: 8084}]
+          env:
+            - {name: SERVER_ADDRESS, value: "0.0.0.0"}
+            - {name: LPE_ISSUER_URI, value: "https://identity.example.invalid/realms/lpe"}
+            - {name: LPE_JWK_SET_URI, value: "https://identity.example.invalid/realms/lpe/protocol/openid-connect/certs"}
+          envFrom: [{secretRef: {name: lpe-users-database}}]
+          resources:
+            requests: {cpu: 250m, memory: 384Mi}
+            limits: {cpu: "1", memory: 768Mi}
+          startupProbe:
+            httpGet: {path: /actuator/health/liveness, port: 8084}
+            periodSeconds: 5
+            failureThreshold: 40
+          readinessProbe:
+            httpGet: {path: /actuator/health/readiness, port: 8084}
+          livenessProbe:
+            httpGet: {path: /actuator/health/liveness, port: 8084}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: utilisateurs-service}
+spec:
+  selector: {app: utilisateurs-service}
+  ports: [{name: http, port: 8083, targetPort: 8083}]

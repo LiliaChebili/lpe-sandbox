@@ -1,0 +1,11 @@
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">
+  <!-- Les dépendances du projet sont publiées sur Central. Ne pas suivre les
+       dépôts supplémentaires déclarés par des POM transitifs. -->
+  <mirrors>
+    <mirror>
+      <id>central-only</id>
+      <mirrorOf>*</mirrorOf>
+      <url>https://repo.maven.apache.org/maven2</url>
+    </mirror>
+  </mirrors>
+</settings>
