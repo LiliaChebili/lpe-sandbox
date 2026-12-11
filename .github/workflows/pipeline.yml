@@ -1,0 +1,58 @@
+name: Pipeline LPE
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main, dev]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lpe-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  annonces:
+    uses: ./.github/workflows/annonces-service.yml
+  utilisateurs:
+    needs: annonces
+    uses: ./.github/workflows/utilisateurs-service.yml
+  frontend:
+    needs: utilisateurs
+    uses: ./.github/workflows/frontend.yml
+  quality:
+    needs: frontend
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    uses: ./.github/workflows/quality.yml
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+  publish-annonces:
+    needs: quality
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-image.yml
+    with:
+      component: annonces-service
+  publish-utilisateurs:
+    needs: publish-annonces
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-image.yml
+    with:
+      component: utilisateurs-service
+  publish-frontend:
+    needs: publish-utilisateurs
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-image.yml
+    with:
+      component: frontend

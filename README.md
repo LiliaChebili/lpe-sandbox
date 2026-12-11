@@ -99,14 +99,16 @@ docs/experimentation/ Protocole et résultats réels
 docs/history/         Contexte avant MVP
 experiments/sandbox/  Code initial conservé, hors build racine
 compose.yaml          Pile locale avec volumes persistants
-.gitlab-ci.yml        Pipeline préparé, non exécuté à distance
+.github/workflows/    GitHub Actions : pipeline et workflows par composant
 ```
 
 Le bac à sable initial est conservé, sans remplacer le service métier. Sa commande de modération de démonstration n’appartient pas à la nouvelle API.
 
 ## Livraison et contexte
 
-Le pipeline préparé exécute les tests, attend le Quality Gate SonarQube sur la branche principale, construit et scanne les images, puis les publie uniquement si les contrôles passent. GitLab, runner, registre et SonarQube doivent être configurés ; aucune exécution distante n’est attestée.
+Flux de contribution : `feature/<fonctionnalite>` issue de `dev` → PR vers `dev` → PR de `dev` vers `main`. Une seule branche regroupe le code, les tests, les migrations et la documentation d’une fonctionnalité cohérente. Les corrections de cette fonctionnalité restent sur la même branche jusqu’à la fusion ; les fonctionnalités indépendantes restent séparées.
+
+La CI GitHub Actions enchaîne annonces → utilisateurs → frontend, avec tests, construction Docker et scan Trivy pour chaque composant. Elle se déclenche sur chaque PR vers `dev` ou `main`, puis à chaque nouveau commit de la PR. Le push sur `main` conserve la livraison après fusion ; les simples pushes sur `dev` ou une branche de fonctionnalité sans PR ne déclenchent pas la CI. Sur `main` hors PR, le Quality Gate SonarQube précède la publication des trois images dans GHCR. L’utilisateur confirme le 11 décembre 2026 la configuration des variables et du secret SonarCloud. Le workflow transmet la clé projet et la clé d’organisation ; aucune exécution distante n’est encore attestée. Voir [les fichiers, l’ordre et la configuration CI](docs/CI.md).
 
 - [Contexte et avancement](docs/PROJECT_CONTEXT.md)
 - [Instructions de développement](AGENTS.md)

@@ -1,0 +1,50 @@
+name: CI utilisateurs-service
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17.7-alpine
+        env:
+          POSTGRES_DB: lpe_test
+          POSTGRES_USER: lpe_test
+          POSTGRES_PASSWORD: ci-ephemeral-database-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lpe_test -d lpe_test"
+          --health-interval 10s --health-timeout 5s --health-retries 10
+    env:
+      TEST_USERS_DATABASE_URL: jdbc:postgresql://localhost:5432/lpe_test
+      TEST_USERS_DATABASE_USER: lpe_test
+      TEST_USERS_DATABASE_PASSWORD: ci-ephemeral-database-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Tests unitaires, integration et couverture
+        run: mvn -B -ntp -pl api/utilisateurs-service -am verify
+      - name: Rapports et classes pour SonarQube
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: java-utilisateurs-service
+          path: api/utilisateurs-service/target/
+          if-no-files-found: error
+          retention-days: 7
+
+  image:
+    needs: tests
+    uses: ./.github/workflows/build-image.yml
+    with:
+      component: utilisateurs-service

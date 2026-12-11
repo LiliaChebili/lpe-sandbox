@@ -1,6 +1,8 @@
 # Contexte du projet — La Petite Maison de l’Épouvante
 
-État au **8 décembre 2026**, après l’ajout demandé du service utilisateurs. Racine actuelle : `C:/Users/lilia/Downloads/lpe-sandbox/lpe-sandbox/`. Aucun dépôt distant, runner ou environnement cloud n’est confirmé.
+Le 11 décembre 2026, l’utilisateur confirme les prérequis manuels GitHub/SonarCloud réalisés : organisation `liliachebili`, projet `LiliaChebili_lpe-sandbox`, token et variables. Le workflow lit et transmet désormais `SONAR_ORGANIZATION` via `sonar.organization`. Le pipeline séquentiel, Java 17 et l’analyse sur main hors PR sont conservés ; l’exemple autonome fourni n’est pas ajouté comme second pipeline. Les réglages distants sont déclarés réalisés, sans preuve d’analyse distante à ce stade.
+
+État au **11 décembre 2026**, après le raccordement du workflow à SonarCloud. Racine actuelle : `C:/Users/lilia/Downloads/lpe-sandbox/lpe-sandbox/`. Dépôt GitHub confirmé : `LiliaChebili/lpe-sandbox`, branches main et dev indiquées par l’utilisateur ; branche locale constatée dev. Aucune exécution distante de la nouvelle CI ni environnement cloud déployé n’est confirmé.
 
 ## Origine et autorisation
 
@@ -33,7 +35,7 @@ Les tests locaux de ces parcours ne remplacent pas leur validation sur la pile r
 | Compose à la racine ; Dockerfile auprès des composants | Direction retenue, fichiers créés |
 | Kubernetes, Ingress HTTPS, déploiement manuel | Cible conservée ; modèle et procédure préparés, rien déployé |
 | Prometheus | Collecte préparée dans un profil Compose optionnel |
-| GitLab, SonarQube, Quality Gate avant publication | Pipeline préparé ; infrastructure et première exécution à fournir |
+| GitHub Actions, SonarQube, Quality Gate avant publication | GitLab remplacé sur instruction explicite du 10 décembre ; workflows par composant, orchestration séquentielle et publication GHCR préparés |
 | Gateway si second service ou besoin transversal | Option ouverte ; second service utilisateurs ajouté sur demande ; gateway non ajoutée |
 
 Précisions d’implémentation sous l’autorisation MVP : Keycloak dans Compose avec sa propre base, client public `lpe-web`, deux comptes locaux, pagination de 12 (maximum 50), consultation réservée aux membres/modérateurs, retrait logique avec date et acteur, migrations Flyway et JPA. Le modérateur peut aussi publier. Trivy est retenu dans le pipeline préparé avec blocage HIGH/CRITICAL. Ces précisions ne remplacent aucune technologie déjà validée.
@@ -54,7 +56,7 @@ Les couches du service suivent le plan : `web`, `application`, `domain`, `persis
 | Prometheus / Trivy | Images v3.5.0 / 0.76.2 |
 | Flyway, JPA, Spring Security, JUnit, Mockito | Versions gérées par Spring Boot |
 | JaCoCo | 0.8.13 |
-| SonarQube | Serveur et seuils encore ouverts ; scanner Maven 5.0.0.4389 préparé |
+| SonarQube | SonarCloud choisi ; seuils à vérifier ; scanner Maven 5.0.0.4389 préparé |
 
 Les images non construites n’ont pas été validées dans Docker ici. Les versions verrouillées ne constituent pas une garantie d’absence de vulnérabilité : le scan reste à exécuter. Les conditions commerciales et coûts d’hébergement restent à vérifier au moment de provisionner.
 
@@ -63,7 +65,8 @@ Les images non construites n’ont pas été validées dans Docker ici. Les vers
 ```text
 lpe-sandbox/
 ├── AGENTS.md, README.md, pom.xml
-├── compose.yaml, .env.example, .gitignore, .gitlab-ci.yml
+├── compose.yaml, .env.example, .gitignore
+├── .github/workflows/ (pipeline, composants, build/scan, qualité, publication)
 ├── api/annonces-service/
 │   ├── Dockerfile, pom.xml
 │   └── src/main/ et src/test/
@@ -84,7 +87,7 @@ lpe-sandbox/
 
 **État de la pile réelle :** Docker est désormais disponible. Le premier démarrage des cinq conteneurs et les réponses HTTP 200 du frontend/Keycloak ont été constatés ; l’utilisateur a confirmé le fonctionnement. L’extension profils et ses tests sont documentés dans `experimentation/UTILISATEURS.md`. Les preuves historiques d’absence de Docker dans VALIDATION.md décrivent seulement la première session.
 
-**À faire :** créer/configurer GitLab, runner, registre et SonarQube ; prouver le Quality Gate et le scan ; adapter puis déployer sur un cluster avec HTTPS ; mesurer charge/disponibilité ; auditer sécurité/accessibilité ; finaliser remédiation, compétences, formation et soutenance.
+**À faire :** valider par une première exécution les variables/secrets GitHub Actions et SonarCloud déclarés configurés, vérifier les droits GHCR et lancer les workflows ; prouver le Quality Gate et le scan ; adapter puis déployer sur un cluster avec HTTPS ; mesurer charge/disponibilité ; auditer sécurité/accessibilité ; finaliser remédiation, compétences, formation et soutenance.
 
 **Évolution utilisateurs livrée localement :** 49 tests distincts réussis (16 annonces, 17 utilisateurs, 16 frontend). Les 33 tests Java ont aussi réussi sur deux bases PostgreSQL de validation séparées. Images utilisateurs/frontend construites, sept conteneurs démarrés, frontend HTTP 200, service profils disponible et routage API protégé vérifié. Le parcours connecté navigateur reste à essayer manuellement ; le pipeline distant et Kubernetes restent à faire. Voir le rapport dédié pour les détails et limites.
 
@@ -107,9 +110,11 @@ Indicateurs retenus : pourcentage de critères métier validés, p95 de la liste
 
 ## Décisions encore ouvertes
 
-Hébergement GitLab et registre concrets, runner, instance/version/seuils SonarQube ; cluster, région, DNS/TLS et stratégie de haute disponibilité ; outil et profil de charge, cibles des quatre mesures ; responsables des tests et détails de la formation ; implémentation d’une éventuelle gateway. Les secrets réels et noms d’images publiées ne sont pas fixés dans le dépôt.
+GitHub et GHCR retenus, runners GitHub ubuntu-24.04 configurés dans les workflows ; droits effectifs GHCR, seuils et fonctionnement SonarCloud à vérifier ; cluster, région, DNS/TLS et stratégie de haute disponibilité ; outil et profil de charge, cibles des quatre mesures ; responsables des tests et détails de la formation ; implémentation d’une éventuelle gateway. Les secrets réels et noms d’images publiées ne sont pas fixés dans le dépôt.
 
 ## Reprise conseillée
+
+Organisation validée le 11 décembre : chaque nouvelle fonctionnalité part d’une branche issue de dev et rejoint dev par PR ; dev rejoint main par PR. Limiter le nombre de branches en regroupant dans une même fonctionnalité livrable API, interface, tests, migrations, documentation et corrections de revue. Pas de branche par fichier ou micro-tâche, ni de mélange de fonctionnalités sans rapport. La CI est déclenchée pour les PR vers dev/main et leurs mises à jour ; le push main conserve la livraison. Aucun changement de branche ni publication distante effectué pour cette mise à jour des règles.
 
 Démarrer la pile selon le README, exécuter le protocole métier et noter les résultats. Puis activer le pipeline distant et prouver le Quality Gate. Ensuite seulement préparer le déploiement HTTPS, les mesures et la soutenance. Conserver les preuves sans mots de passe ni jetons.
 ## Extension validée : gestion des profils et tests obligatoires
@@ -119,3 +124,9 @@ L’utilisateur demande un nouveau service de gestion des utilisateurs et des te
 Keycloak reste responsable des comptes, mots de passe, emails de connexion et rôles. Aucune duplication de comptes ni synchronisation administrative n’est introduite. Le profil dispose d’une base et d’un utilisateur PostgreSQL distincts ; les annonces n’appellent pas ce service. Une indisponibilité du profil ne bloque pas la consultation des annonces.
 
 Nginx et Vite routent les deux préfixes API ; une nouvelle gateway n’est pas nécessaire à ce stade. Compose, Dockerfiles, CI, collecte Prometheus et modèles Kubernetes sont étendus. Les tests couvrent les deux services et l’interface ; leur exécution est désormais une règle permanente dans AGENTS.md. [Résultats et protocole](experimentation/UTILISATEURS.md).
+
+## CI GitHub Actions — correction du 10 décembre 2026
+
+Le dépôt est sur GitHub, contrairement à la préparation GitLab historique. Un workflow réutilisable est créé pour chaque composant ; `pipeline.yml` impose annonces → utilisateurs → frontend. Chaque composant est testé puis son image construite et scannée. Sur main hors PR seulement, SonarQube valide les deux modules Java avant les publications GHCR séquentielles. Depuis la règle du 11 décembre, les déclenchements couvrent les PR vers main/dev et leurs mises à jour ; les pushes main conservent la livraison après fusion. Les simples pushes dev et feature sans PR ne déclenchent plus la CI. Le fichier GitLab initial est conservé dans `history/gitlab-ci-before-github.yml`, sans rôle dans la CI active.
+
+Sept workflows validés par actionlint, 16 tests frontend réussis avec génération JUnit. Aucun push, changement de branche, scan distant ni publication effectué. Le dépôt local était sur dev lors de l'inspection. [Configuration CI](CI.md) et [rapport de vérification](experimentation/CI_GITHUB.md).

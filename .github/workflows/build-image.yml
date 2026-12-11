@@ -1,0 +1,56 @@
+name: Construction et scan image
+on:
+  workflow_call:
+    inputs:
+      component:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      COMPONENT: ${{ inputs.component }}
+      FRONTEND_KEYCLOAK_URL: ${{ vars.FRONTEND_KEYCLOAK_URL || 'http://localhost:8080' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construire l'image
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$COMPONENT" in
+            annonces-service|utilisateurs-service)
+              docker build -f "api/$COMPONENT/Dockerfile" -t "lpe-$COMPONENT:$GITHUB_SHA" .
+              ;;
+            frontend)
+              docker build --build-arg VITE_KEYCLOAK_URL="$FRONTEND_KEYCLOAK_URL" -t "lpe-$COMPONENT:$GITHUB_SHA" frontend
+              ;;
+            *) echo "Composant inconnu" >&2; exit 1 ;;
+          esac
+          docker save "lpe-$COMPONENT:$GITHUB_SHA" -o image.tar
+      - name: Trivy bloque HIGH et CRITICAL
+        run: |
+          docker run --rm -v "$PWD:/scan:ro" aquasec/trivy:0.76.2 image \
+            --input /scan/image.tar --severity HIGH,CRITICAL --exit-code 1 \
+            --format json > trivy.json
+      - name: Rapport du scan
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-${{ inputs.component }}
+          path: trivy.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Compresser l'image validee
+        run: gzip image.tar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ inputs.component }}
+          path: image.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1

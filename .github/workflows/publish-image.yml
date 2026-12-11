@@ -1,0 +1,36 @@
+name: Publication image GHCR
+on:
+  workflow_call:
+    inputs:
+      component:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      COMPONENT: ${{ inputs.component }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-${{ inputs.component }}
+      - name: Publier exactement l'image scannee
+        shell: bash
+        run: |
+          set -euo pipefail
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}/$COMPONENT:$GITHUB_SHA"
+          docker load -i image.tar.gz
+          docker tag "lpe-$COMPONENT:$GITHUB_SHA" "$IMAGE"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+      - name: Fermer la session registre
+        if: always()
+        run: docker logout ghcr.io

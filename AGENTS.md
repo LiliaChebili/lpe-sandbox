@@ -14,6 +14,8 @@ Architecture microservices dans un monorepo avec deux services métier : `api/an
 
 Compose à la racine pour le développement local ; Dockerfile auprès de chaque composant. Cible Kubernetes avec Ingress HTTPS et déploiement manuel documenté de l’image publiée. Prometheus pour les métriques. SonarQube intervient dans la livraison, pas à l’exécution.
 
+CI : GitHub Actions remplace GitLab sur instruction explicite du 10 décembre 2026. Le dépôt est `LiliaChebili/lpe-sandbox`, avec main et dev. `.github/workflows/pipeline.yml` orchestre les workflows réutilisables de chaque composant dans l’ordre annonces, utilisateurs, frontend. Tests et scans sur les PR vers main/dev et sur push main ; SonarQube puis publication GHCR uniquement sur main hors PR. Ne pas réintroduire GitLab à partir des documents historiques. Vérifier la branche locale avant toute opération Git ; ne pas supposer qu’elle correspond à celle affichée sur GitHub.
+
 ## Organisation et conventions
 
 - `api/annonces-service/` : code, tests, build ; package `fr.petitemaison.annonces`.
@@ -22,7 +24,15 @@ Compose à la racine pour le développement local ; Dockerfile auprès de chaque
 - `frontend/` : React/Vite, verrouillage des dépendances par `package-lock.json`. Utiliser `npm ci`.
 - `infra/` : Keycloak, Prometheus, modèles Kubernetes ; `docs/` : décisions et preuves.
 - `experiments/sandbox/` : bac à sable original conservé, exclu du build racine.
-- Documentation et messages utilisateur en français. Suivre le style existant. Aucune convention de branches ou de commits n’est imposée.
+- Documentation et messages utilisateur en français. Suivre le style existant. Aucune convention de commits n’est imposée.
+
+## Branches et pull requests
+
+Règle validée le 11 décembre 2026 : développer chaque nouvelle fonctionnalité sur une branche issue de dev, puis ouvrir une PR vers dev. L'intégration vers main passe normalement par une PR dev → main. Ne pas développer directement une nouvelle fonctionnalité sur main ou dev.
+
+Limiter les branches : une branche par fonctionnalité cohérente et livrable (exemple : feature/profil-utilisateur), incluant API, interface, migrations, tests, documentation et corrections de revue associées. Réutiliser cette branche tant que la PR n'est pas fusionnée ; ne pas créer une branche par fichier, couche technique ou petite correction de la même fonctionnalité. Ne pas regrouper des fonctionnalités indépendantes pour réduire artificiellement le nombre de branches. Avant de créer une branche, vérifier les branches existantes et les modifications locales pour préserver le travail en cours.
+
+La CI vérifie chaque PR vers dev et main à l'ouverture, à chaque nouveau push sur sa branche source, à la réouverture, à la modification de la PR (notamment sa cible) et au passage prête pour revue. Pas de lancement au simple push sur une branche de fonctionnalité sans PR ni sur dev ; le push sur main conserve les contrôles et la livraison après fusion. SonarCloud et GHCR restent limités à main hors PR. Aucun push ou merge distant implicite.
 
 ## Sécurité
 
@@ -47,6 +57,8 @@ Les profils privés sont gérés par `utilisateurs-service` et sa base dédiée.
 - Vérifier les changements à leur niveau et consigner résultats, limites et versions. Ne pas inventer de mesures ni annoncer de conformité RGAA sans audit.
 
 ## Autorisation et mémoire du projet
+
+Avant toute intervention nécessitant des prérequis manuels côté utilisateur (comptes, accès, secrets, variables ou configuration externe), les annoncer dès le départ et préciser lesquels bloquent le travail. Ne pas attendre la fin de l'implémentation pour les signaler. Ne pas redemander les prérequis déjà confirmés réalisés. Cette préférence a été explicitement demandée le 11 décembre 2026.
 
 Le 8 décembre 2026, l’utilisateur a donné carte blanche pour modifier le dossier et créer le MVP selon l’architecture validée. Cette autorisation couvre l’implémentation, la restructuration, les tests et la documentation de ce MVP : aucune validation préalable supplémentaire n’est requise pour ces changements. Elle remplace la demande précédente de validation avant modification.
 

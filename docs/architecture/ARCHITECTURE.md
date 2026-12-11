@@ -37,23 +37,22 @@ Décisions d’implémentation prises pour le MVP sous l’autorisation donnée 
 
 ## Livraison préparée
 
+La CI utilise GitHub Actions depuis la correction explicite du 10 décembre 2026. Le fichier `.github/workflows/pipeline.yml` enchaîne les workflows propres aux annonces, aux utilisateurs et au frontend. Chacun exécute ses tests puis construit et scanne son image. Les tests Java utilisent une base PostgreSQL éphémère séparée par job.
+
 ```mermaid
 flowchart LR
-  P[Push ou MR] --> T[Tests Java + React]
-  T --> J[Rapport JaCoCo]
-  J --> B{Branche principale ?}
+  P[PR vers main/dev ou push main] --> A[Annonces : tests, build, scan]
+  A --> U[Utilisateurs : tests, build, scan]
+  U --> F[Frontend : tests, build, scan]
+  F --> B{main hors PR ?}
   B -->|Oui| S[SonarQube / Quality Gate bloquant]
-  S --> I[Build des deux images]
-  I --> V[Trivy HIGH / CRITICAL]
-  V --> R[Publication au registre]
+  S --> R[Publication GHCR : annonces puis utilisateurs puis frontend]
   R --> K[Déploiement manuel documenté]
 ```
 
-Le fichier `.gitlab-ci.yml` est préparé, mais aucun pipeline distant n’a été exécuté. Les tests d’intégration de la CI utilisent PostgreSQL. SonarQube analyse le module Java et sa couverture ; les tests React sont un job distinct. L’analyse des branches/MR n’est pas présumée disponible dans l’édition gratuite : le Quality Gate et la publication sont limités à la branche principale.
+SonarQube analyse les deux modules Java et leur couverture. L'analyse et la publication sont limitées à main hors PR ; les tests et Trivy s'exécutent sur chaque PR vers dev/main et sur les pushes main. Trivy bloque HIGH et CRITICAL. La publication réutilise les images scannées archivées, sans reconstruction.
 
-Configurer `SONAR_HOST_URL`, `SONAR_TOKEN` (masqué/protégé), `SONAR_PROJECT_KEY`, le registre GitLab et un runner Docker-in-Docker privilégié avec certificats TLS partagés (`/certs/client`) et répertoire de build partagé. La publication ne se produit qu’après les contrôles. Les seuils SonarQube restent à configurer ; Trivy bloque HIGH et CRITICAL. La sécurité réelle des images reste à mesurer par le premier scan.
-
-Références consultées pour l’implémentation : [adaptateur JavaScript Keycloak](https://www.keycloak.org/securing-apps/javascript-adapter), [validation JWT Spring Security](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html), [versions Keycloak](https://www.keycloak.org/downloads), [versions Trivy](https://github.com/aquasecurity/trivy/releases/).
+Les workflows sont préparés et validés localement, mais aucun pipeline distant n'a été exécuté dans cette intervention. Les variables GitHub `SONAR_HOST_URL`, `SONAR_PROJECT_KEY`, `SONAR_ORGANIZATION` et le secret `SONAR_TOKEN` sont déclarés configurés par l’utilisateur le 11 décembre 2026. Le workflow transmet la clé d’organisation à SonarCloud ; la première analyse distante reste à vérifier. Le registre est GHCR, avec `GITHUB_TOKEN` et le droit `packages: write` limité aux jobs de publication. Les seuils SonarQube restent à configurer. [Configuration et ordre détaillés](../CI.md), [preuves et limites](../experimentation/CI_GITHUB.md).
 
 ## Service utilisateurs (extension demandée)
 
